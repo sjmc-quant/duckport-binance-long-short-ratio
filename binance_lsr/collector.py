@@ -18,11 +18,15 @@ from binance_lsr.symbols import PerpInfo, SymbolFilter, unmatched_tokens, usdt_p
 
 logger = logging.getLogger(__name__)
 
-# A 5-minute point shows up 1-3 minutes after its label; start a cycle this far into a slot.
-CYCLE_OFFSET_MS = 240_000
+# A 5-minute point shows up about 2.5 minutes after its label and does not change later.
+PUBLISH_MS = 240_000
+# Start a cycle this far into a slot.
+CYCLE_OFFSET_MS = PUBLISH_MS
 # A row missing one of the chosen metrics is held back this long, then written with NULL.
-HOLD_MS = 3_600_000
-# Symbols whose data stopped longer ago than this do not hold the watermark back.
+# The endpoints skip points independently (thin TradFi symbols most), and a point still
+# missing after a few minutes has not been seen to show up later.
+HOLD_MS = 15 * 60_000
+# loadhist: symbols whose data stopped longer ago than this do not hold the watermark back.
 STALE_MS = 2 * 3_600_000
 WRITE_EVERY_ROWS = 50_000
 
@@ -69,7 +73,7 @@ class Collector:
         self.symbols = {s: info for s, info in perps.items() if self.filter.matches(info)}
         return self.symbols
 
-    def _collect(self, symbol: str, cursor: int, now: int) -> tuple[list[Row], int]:
+    def _collect(self, symbol: str, cursor: int, now: int) -> tuple[list[Row], int, bool]:
         points = {m.name: self.api.ratio_range(m, symbol, cursor, now) for m in self.metrics}
         return assemble(symbol, self.metrics, points, cursor, now, HOLD_MS)
 
@@ -83,7 +87,10 @@ class Collector:
         now = self.now_ms()
         floor = ceil_slot(now - REST_HISTORY_MS)
         buffer: list[Row] = []
-        done: set[str] = set()
+        # Per symbol, the last slot known complete: just before a row still waiting, else the
+        # newest slot Binance has published. Thin symbols that skip points do not hold it back.
+        published = floor_slot(now - PUBLISH_MS)
+        through: dict[str, int] = {}
         failed = 0
         written = 0
         with ThreadPoolExecutor(self.workers, thread_name_prefix="lsr") as pool:
@@ -94,7 +101,7 @@ class Collector:
             for future in as_completed(futures):
                 symbol = futures[future]
                 try:
-                    rows, cursor = future.result()
+                    rows, cursor, waiting = future.result()
                 except Stopped:
                     continue
                 except SymbolGone:
@@ -105,7 +112,7 @@ class Collector:
                     logger.warning("%s 本轮失败: %s", symbol, exc)
                     continue
                 self.cursors[symbol] = cursor
-                done.add(symbol)
+                through[symbol] = cursor - SLOT_MS if waiting else published
                 buffer.extend(rows)
                 if len(buffer) >= WRITE_EVERY_ROWS and not self._stop.is_set():
                     written += self.client.write_rows(buffer)
@@ -113,14 +120,14 @@ class Collector:
         if self._stop.is_set():
             return None
 
-        fresh = [self.cursors[s] - SLOT_MS for s in done if self.cursors[s] - SLOT_MS >= now - STALE_MS]
-        duck_time = from_ms(min(fresh)) if fresh else None
+        duck_time = from_ms(min(through.values())) if through else None
         written += self.client.write_rows(buffer, duck_time=duck_time)
-        stale = len(done) - len(fresh)
+        waiting = sorted(s for s, t in through.items() if t < published)
         logger.info(
-            "本轮完成 %.0fs：合约 %s，成功 %s，失败 %s，超过 2 小时无新数据 %s，写入 %s 行，水位 %s；%s",
-            time.monotonic() - started, len(symbols), len(done), failed, stale, written, duck_time,
-            self.api.pool.stats(),
+            "本轮完成 %.0fs：合约 %s，成功 %s，失败 %s，有点在等齐 %s%s，写入 %s 行，水位 %s；%s",
+            time.monotonic() - started, len(symbols), len(through), failed, len(waiting),
+            f"（最早 {min(waiting, key=through.get)} {from_ms(min(through.values()))}）" if waiting else "",
+            written, duck_time, self.api.pool.stats(),
         )
         return duck_time
 

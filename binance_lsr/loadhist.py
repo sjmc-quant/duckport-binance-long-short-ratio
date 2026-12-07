@@ -113,7 +113,7 @@ def fill_gaps(api, client, metrics, windows, workers: int) -> int:
     def fetch(window):
         symbol, a, b, holes = window
         points = {m.name: api.ratio_range(m, symbol, a, b) for m in metrics}
-        rows, _ = assemble(symbol, metrics, points, a, b, hold_ms=0)
+        rows, _, _ = assemble(symbol, metrics, points, a, b, hold_ms=0)
         return [r for r in rows if any(x <= to_ms(r[0]) <= y for x, y in holes)]
 
     total, buffer, failed = 0, [], 0

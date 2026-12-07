@@ -67,12 +67,13 @@ def test_missing_metric_holds_row_and_watermark(db):
     assert eth[-1] == (datetime(2026, 12, 7, 9, 30), "ETHUSDT", 1.0, 1.0, None)
 
 
-def test_stale_and_gone_symbols_do_not_block(db):
-    api = FakeApi(perps=[perp("BTCUSDT"), perp("NEWUSDT"), perp("GONEUSDT")])
+def test_thin_new_and_gone_symbols_do_not_block(db):
+    api = FakeApi(perps=[perp("BTCUSDT"), perp("NEWUSDT"), perp("GONEUSDT"), perp("THINUSDT")])
     series(api, "BTCUSDT", [(t, 1.0) for t in T])
+    series(api, "THINUSDT", [(T[0], 1.0), (T[3], 1.0)])  # skips points, last one 09:15
     api.gone.add("GONEUSDT")
     c = make(db, api)
-    assert c.cycle() == datetime(2026, 12, 7, 9, 30)
+    assert c.cycle() == datetime(2026, 12, 7, 9, 30)  # newest published slot at 09:34
 
 
 def test_first_cycle_starts_30_days_back_at_most(db):
