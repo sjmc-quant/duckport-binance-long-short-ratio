@@ -1,7 +1,10 @@
 """A scripted Binance: per (endpoint, symbol) a dict of timestamp -> value."""
 
 from binance_lsr.api import PAGE_LIMIT, BinanceApi, SymbolGone
+from datetime import datetime
+
 from binance_lsr.proxy_pool import ProxyPool
+from binance_lsr.rows import to_ms
 
 
 class FakeApi(BinanceApi):
@@ -11,6 +14,7 @@ class FakeApi(BinanceApi):
         self.perps = perps or []
         self.calls = []
         self.gone = set()
+        self.now_ms = lambda: to_ms(datetime(2026, 12, 7, 10, 0))
 
     def exchange_info(self):
         return {"symbols": [

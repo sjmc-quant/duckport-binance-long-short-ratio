@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "binance-long-short-ratio"
-version = "0.1.0"
+version = "0.1.1"
 description = "Binance USD-M long/short ratio ingestor for duckport-rs (5-minute)"
 requires-python = ">=3.12"
 dependencies = [

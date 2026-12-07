@@ -37,8 +37,8 @@ def make_row(ts_ms: int, symbol: str, values: dict[str, Optional[float]]) -> Row
 
 
 def assemble(symbol: str, metrics: tuple[Metric, ...], points: dict[str, dict[int, Optional[float]]],
-             cursor_ms: int, now_ms: int, hold_ms: int) -> tuple[list[Row], int]:
-    """Rows from `cursor_ms` on, and the next cursor.
+             cursor_ms: int, now_ms: int, hold_ms: int) -> tuple[list[Row], int, bool]:
+    """Rows from `cursor_ms` on, the next cursor, and whether a row is still waiting.
 
     A row is written once every selected metric has its point; a row still missing one after
     `hold_ms` is written with NULL there. The table dedups on (open_time, symbol), so a row
@@ -60,7 +60,7 @@ def assemble(symbol: str, metrics: tuple[Metric, ...], points: dict[str, dict[in
         elif first_waiting is None:
             first_waiting = ts
     if first_waiting is not None:
-        return rows, first_waiting
+        return rows, first_waiting, True
     if rows:
-        return rows, to_ms(rows[-1][0]) + SLOT_MS
-    return rows, cursor_ms
+        return rows, to_ms(rows[-1][0]) + SLOT_MS, False
+    return rows, cursor_ms, False

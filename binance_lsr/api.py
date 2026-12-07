@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import math
+import time
 import urllib.error
 import urllib.parse
 from typing import Optional
@@ -42,6 +43,7 @@ class BinanceApi:
         self.pool = pool
         self.tries = tries
         self.timeout = timeout
+        self.now_ms = lambda: int(time.time() * 1000)
 
     def _open(self, url: str, metered: bool) -> Optional[bytes]:
         """Body of `url`, or None on 404. Retries on other proxies."""
@@ -106,7 +108,10 @@ class BinanceApi:
         return [(int(row["timestamp"]), to_float(row.get("longShortRatio"))) for row in rows]
 
     def ratio_range(self, metric: Metric, symbol: str, start_ms: int, end_ms: int) -> dict[int, Optional[float]]:
-        """Every point in [start_ms, end_ms], paging forward."""
+        """Every point in [start_ms, end_ms], paging forward. A start older than REST keeps
+        (30 days, checked now rather than when the work was planned) is moved up to it."""
+        earliest = self.now_ms() - REST_HISTORY_MS
+        start_ms = max(start_ms, earliest - earliest % SLOT_MS + SLOT_MS)
         out: dict[int, Optional[float]] = {}
         while start_ms <= end_ms:
             page = self.ratio_page(metric, symbol, start_ms, end_ms)
