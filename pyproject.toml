@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "binance-long-short-ratio"
+version = "0.1.0"
+description = "Binance USD-M long/short ratio ingestor for duckport-rs (5-minute)"
+requires-python = ">=3.12"
+dependencies = [
+    "pyarrow>=15.0",
+    "python-dotenv>=1.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "duckdb==1.5.6"]
+
+[tool.setuptools.packages.find]
+include = ["binance_lsr*"]
+
+[project.scripts]
+binance-long-short-ratio = "binance_lsr.main:main"
+loadhist = "binance_lsr.loadhist:main"
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
