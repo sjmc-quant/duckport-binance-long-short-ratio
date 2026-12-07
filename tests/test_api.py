@@ -72,6 +72,16 @@ def test_ratio_range_pages_forward():
     first = [{"timestamp": i * 300_000, "longShortRatio": "1"} for i in range(500)]
     second = [{"timestamp": 500 * 300_000, "longShortRatio": "2"}]
     pool, api = make([[first, second]])
+    api.now_ms = lambda: 600 * 300_000
     got = api.ratio_range(BY_NAME["top_position"], "BTCUSDT", 0, 600 * 300_000)
     assert len(got) == 501 and got[500 * 300_000] == 2.0
     assert f"startTime={499 * 300_000 + 1}" in pool.proxies[0].opener.urls[1]
+
+
+def test_ratio_range_moves_start_inside_rest_history():
+    pool, api = make([[[]]])
+    api.now_ms = lambda: 40 * 86_400_000
+    api.ratio_range(BY_NAME["top_position"], "BTCUSDT", 0, 40 * 86_400_000)
+    url = pool.proxies[0].opener.urls[0]
+    start = int(url.split("startTime=")[1].split("&")[0])
+    assert 10 * 86_400_000 < start <= 10 * 86_400_000 + 2 * 300_000 + 300_000
